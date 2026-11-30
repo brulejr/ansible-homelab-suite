@@ -1,0 +1,107 @@
+---
+wavelog_enabled: true
+
+wavelog_stack_name: wavelog
+# The web server's container; Traefik reaches it by this name on port 80
+wavelog_container_name: wavelog
+# The host name Wavelog's installer asks for (Database → Hostname)
+wavelog_db_container_name: wavelog-db
+
+# Paths
+#
+# The app directory holds docker-compose.yml and the secrets; the data
+# directory holds everything Wavelog and MariaDB keep.
+wavelog_app_dir: "{{ docker_dir }}/wavelog"
+wavelog_secrets_dir: "{{ wavelog_app_dir }}/secrets"
+wavelog_root_dir: "{{ data_dir }}/wavelog"
+# config.php and database.php, written by the web installer
+wavelog_config_dir: "{{ wavelog_root_dir }}/config"
+# QSL card images and other uploads
+wavelog_uploads_dir: "{{ wavelog_root_dir }}/uploads"
+# Per-user files, such as eQSL cards and QSL images
+wavelog_userdata_dir: "{{ wavelog_root_dir }}/userdata"
+# ADIF and notes exports made from Admin → Backup
+wavelog_backup_dir: "{{ wavelog_root_dir }}/backup"
+# eQSL card images downloaded by the eQSL sync
+wavelog_eqsl_dir: "{{ wavelog_root_dir }}/eqsl_card_images"
+wavelog_db_dir: "{{ wavelog_root_dir }}/db"
+
+# Images
+#
+# Both are pinned: Wavelog upgrades its database when it is first opened
+# after a new version, and MariaDB's major versions are best upgraded on
+# purpose. Wavelog's tags are its releases
+# (https://github.com/wavelog/wavelog/releases).
+wavelog_image: "ghcr.io/wavelog/wavelog:3.2.5"
+wavelog_db_image: "docker.io/library/mariadb:11.8"
+wavelog_restart_policy: unless-stopped
+
+# The image's own users: its files belong to wavelog (999) and the www-data
+# group (33), and PHP runs as www-data (33), so the directories it writes to
+# are owned by wavelog and writable by the group.
+wavelog_uid: 999
+wavelog_gid: 33
+
+# PHP limits, which the image's entrypoint writes to its php.ini. ADIF
+# imports are uploads, so a large log needs larger upload limits.
+wavelog_php_memory_limit: 256M
+wavelog_php_upload_max_filesize: 64M
+wavelog_php_post_max_size: 64M
+wavelog_php_max_execution_time: 600
+
+# Networking
+#
+# The web server joins the shared Docker network, so Traefik can reach it by
+# name; MariaDB sits on the stack's own network only.
+wavelog_docker_network: "{{ docker_network }}"
+wavelog_bind_ip: "{{ server_bind_ip }}"
+wavelog_host_port: "{{ app_port_wavelog }}"
+
+# The address people use, through Traefik
+wavelog_fqdn: "wavelog.{{ domain_name }}"
+
+wavelog_time_zone: "{{ timezone }}"
+
+# ---------------------------------------------------------------------------
+# Settings kept in config.php
+#
+# Wavelog's web installer writes config.php, from the address it was opened
+# at. Once it exists, every deploy sets these lines in it (Wavelog reads it on
+# each request, so nothing needs restarting):
+# - base_url, the public address, which links and redirects are built from
+# - local_url, the address the cron manager calls its jobs at, from inside the
+#   container. Without it they go to base_url, through Traefik, where a
+#   forward-auth sign-in would turn them away.
+# - proxy_ips, the reverse proxies whose X-Forwarded-For Wavelog believes
+#   (Docker's private ranges by default, where Traefik is). Comma-separated.
+# Everything else in config.php is left as the installer, or Admin, left it.
+# ---------------------------------------------------------------------------
+wavelog_manage_config: true
+wavelog_base_url: "https://{{ wavelog_fqdn }}/"
+wavelog_local_url: "http://localhost/"
+wavelog_proxy_ips: "172.16.0.0/12,192.168.0.0/16"
+
+# Further environment variables, as a mapping
+wavelog_environment: {}
+
+# ---------------------------------------------------------------------------
+# Secrets (keep them in the vault)
+#
+# wavelog_db_password   the database user's; applied only when MariaDB's data
+#                       directory is first initialised, and typed into the
+#                       web installer (Database → Password), which writes it
+#                       to database.php
+#
+# It is written to a file under wavelog_secrets_dir and mounted as a Docker
+# Compose secret, which MariaDB reads through MARIADB_PASSWORD_FILE, so it
+# doesn't appear in docker-compose.yml. The root password is random and never
+# needed: the database and its user are created on the first start.
+# ---------------------------------------------------------------------------
+wavelog_db_password: ""
+wavelog_db_user: wavelog
+wavelog_db_name: wavelog
+
+# Verification
+wavelog_verify_enabled: true
+wavelog_verify_retries: 30
+wavelog_verify_delay: 5

@@ -1,0 +1,78 @@
+---
+- name: Ensure Wavelog app directory exists
+  ansible.builtin.file:
+    path: "{{ wavelog_app_dir }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+# The secret file is world-readable so MariaDB's user can read it, which the
+# directory's mode keeps from other users on the host.
+- name: Ensure Wavelog secrets directory exists
+  ansible.builtin.file:
+    path: "{{ wavelog_secrets_dir }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0700"
+
+- name: Ensure Wavelog root directory exists
+  ansible.builtin.file:
+    path: "{{ wavelog_root_dir }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+# Owned like the image's own copies of these directories, so PHP (www-data)
+# can write to them through the group. The image doesn't chown them itself.
+- name: Ensure Wavelog data directories exist
+  ansible.builtin.file:
+    path: "{{ item.path }}"
+    state: directory
+    owner: "{{ wavelog_uid }}"
+    group: "{{ wavelog_gid }}"
+    mode: "{{ item.mode | default('0775') }}"
+  loop:
+    # Holds database.php, with the database password, so others are kept out
+    - path: "{{ wavelog_config_dir }}"
+      mode: "0770"
+    - path: "{{ wavelog_uploads_dir }}"
+    - path: "{{ wavelog_userdata_dir }}"
+    - path: "{{ wavelog_backup_dir }}"
+    - path: "{{ wavelog_eqsl_dir }}"
+  loop_control:
+    label: "{{ item.path }}"
+
+# No owner: MariaDB's entrypoint hands it to its own user
+- name: Ensure Wavelog database directory exists
+  ansible.builtin.file:
+    path: "{{ wavelog_db_dir }}"
+    state: directory
+    mode: "0700"
+
+- name: Write Wavelog database password
+  ansible.builtin.copy:
+    dest: "{{ wavelog_secrets_dir }}/db_password"
+    content: "{{ wavelog_db_password | trim }}"
+    owner: root
+    group: root
+    mode: "0444"
+  no_log: true
+
+- name: Render Wavelog docker-compose.yml
+  ansible.builtin.template:
+    src: docker-compose.yml.j2
+    dest: "{{ wavelog_app_dir }}/docker-compose.yml"
+    owner: root
+    group: root
+    mode: "0644"
+
+- name: Start Wavelog stack
+  community.docker.docker_compose_v2:
+    project_src: "{{ wavelog_app_dir }}"
+    project_name: "{{ wavelog_stack_name }}"
+    state: present
+    pull: always
+    remove_orphans: true

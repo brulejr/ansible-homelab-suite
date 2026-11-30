@@ -73,6 +73,7 @@ ansible-homelab-suite/
    ├─ wikijs/
    ├─ vaultwarden/         # password manager, Bitwarden-compatible, with OIDC sign-in
    ├─ paperless/           # Paperless-ngx document manager, with PostgreSQL and OIDC sign-in
+   ├─ wavelog/             # Wavelog amateur radio logbook, with MariaDB
    ├─ group_notify_manager/ # group notifications app, built from its repository, behind forward-auth
    ├─ nexus/
    ├─ homeassistant/

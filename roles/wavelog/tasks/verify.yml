@@ -1,0 +1,39 @@
+---
+- name: Check Wavelog container state
+  community.docker.docker_container_info:
+    name: "{{ wavelog_container_name }}"
+  register: wavelog_container_info
+
+- name: Assert Wavelog container is running
+  ansible.builtin.assert:
+    that:
+      - wavelog_container_info.exists
+      - wavelog_container_info.container.State.Running
+    fail_msg: >-
+      Container {{ wavelog_container_name }} is not running.
+      Status={{ wavelog_container_info.container.State.Status | default('missing') }},
+      exit_code={{ wavelog_container_info.container.State.ExitCode | default('unknown') }}
+
+- name: Check whether Wavelog is installed
+  ansible.builtin.stat:
+    path: "{{ wavelog_config_dir }}/config.php"
+  register: wavelog_verify_config_php
+
+# Before the installer has run this is the installer itself; after, the
+# sign-in page. Either answers without a session once PHP is up. A redirect
+# counts: the installer's first answer sets its language cookie and sends the
+# browser back to itself, and Wavelog may redirect to finish an upgrade.
+- name: Wait for Wavelog to answer
+  ansible.builtin.uri:
+    url: "http://{{ wavelog_bind_ip }}:{{ wavelog_host_port }}/{{ 'user/login' if wavelog_verify_config_php.stat.exists else 'install/' }}"
+    method: GET
+    headers:
+      Host: "{{ wavelog_fqdn }}"
+      X-Forwarded-Proto: https
+    follow_redirects: none
+    status_code: [200, 302, 303]
+  register: wavelog_page
+  until: wavelog_page.status in [200, 302, 303]
+  retries: "{{ wavelog_verify_retries }}"
+  delay: "{{ wavelog_verify_delay }}"
+  changed_when: false

@@ -15,5 +15,7 @@
     - openwebrx
     # Signs in through hasrv00's Authelia OIDC provider
     - paperless
+    # Amateur radio logbook; its own sign-in, behind hasrv00's Authelia
+    - wavelog
     # Last, after every app whose data it snapshots
     - config_snapshot

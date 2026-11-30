@@ -1,0 +1,20 @@
+---
+- name: Validate Wavelog configuration
+  ansible.builtin.include_tasks: validate.yml
+  when: wavelog_enabled | bool
+
+- name: Install and configure Wavelog
+  ansible.builtin.include_tasks: install.yml
+  when: wavelog_enabled | bool
+
+- name: Keep Wavelog's config.php settings
+  ansible.builtin.include_tasks: config.yml
+  when:
+    - wavelog_enabled | bool
+    - wavelog_manage_config | bool
+
+- name: Verify Wavelog
+  ansible.builtin.include_tasks: verify.yml
+  when:
+    - wavelog_enabled | bool
+    - wavelog_verify_enabled | bool

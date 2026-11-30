@@ -196,6 +196,83 @@ make deploy
 
 ---
 
+## 6) Layering private roles and playbooks (optional)
+
+Some applications can't live in this public repo, for example one whose
+source or configuration is private. A private repo can hold its own roles and
+playbooks beside this suite's, in two layers: the suite provides the
+defaults, and the private repo adds to them or replaces them.
+
+```
+private-inventory/
+├─ ansible.cfg            # roles_path = roles:suite/roles
+├─ roles/                 # private roles; searched before suite/roles
+│  └─ <app>/
+├─ playbooks/
+│  ├─ site.yml            # imports suite playbooks and private ones
+│  └─ <group>.yml         # private group playbooks
+└─ suite/                 # this repo, as a submodule
+```
+
+**Roles.** List the private `roles/` before the suite's in `roles_path`:
+
+```ini
+[defaults]
+roles_path = roles:suite/roles
+```
+
+Ansible takes the first role it finds with a given name. A private role with
+a new name adds to the suite; one with a suite role's name replaces it for
+that inventory alone, so give private roles names the suite doesn't use
+unless you mean to replace one. Relative paths in `ansible.cfg` are relative
+to the file itself, so run Ansible from the private repo's root or name the
+file in `ANSIBLE_CONFIG`.
+
+**Playbooks.** The private `playbooks/site.yml` decides which playbooks run.
+It imports this suite's for the groups it shares, and its own for the rest:
+
+```yaml
+---
+# From the suite, for groups whose role list is the suite's own
+- import_playbook: ../suite/playbooks/id_servers.yml
+# Private, for groups with private roles
+- import_playbook: app_servers.yml
+```
+
+A private group playbook applies suite and private roles alike:
+
+```yaml
+---
+- name: Set up the app servers
+  hosts: app_servers
+  become: true
+  roles:
+    - common        # suite
+    - docker        # suite
+    - traefik       # suite
+    - traefik_apps  # suite
+    - app           # private
+```
+
+Import `../suite/site.yml` only if the inventory should run every suite
+group playbook; groups with no hosts are skipped. To change a suite group's
+role list, write a private playbook for that group and import it instead of
+the suite's.
+
+**What a private role can rely on.** The suite's `common` defaults
+(`docker_dir`, `data_dir`, `docker_network`, `server_bind_ip`, `timezone`)
+are defined for every host the `common` role runs on, and the `docker` role
+creates `docker_network`. Give a private role's port its own default in the
+role (`app_port_<app>`), and define it in the inventory's
+`group_vars/all/ports.yml` as well if an `edge_apps` entry uses it: other
+hosts read `edge_apps` through `hostvars`, which never see role defaults.
+
+**Keep the layers apart.** A private role or playbook must not be committed
+to this repo, and suite roles must not refer to private ones. When a private
+role turns out to be reusable, move it here without its private values.
+
+---
+
 # Required inventory variables
 
 Your private inventory provides the environment-specific values this repo expects.

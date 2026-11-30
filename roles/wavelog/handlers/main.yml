@@ -1,0 +1,6 @@
+---
+- name: Restart Wavelog
+  community.docker.docker_compose_v2:
+    project_src: "{{ wavelog_app_dir }}"
+    project_name: "{{ wavelog_stack_name }}"
+    state: restarted

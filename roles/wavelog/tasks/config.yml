@@ -1,0 +1,35 @@
+---
+# config.php is Wavelog's own, written by its web installer; until then there
+# is nothing to keep
+- name: Check for Wavelog's config.php
+  ansible.builtin.stat:
+    path: "{{ wavelog_config_dir }}/config.php"
+  register: wavelog_config_php
+
+- name: Note that Wavelog isn't installed yet
+  ansible.builtin.debug:
+    msg: >-
+      Wavelog has no config.php yet. Open https://{{ wavelog_fqdn }}/install
+      to run its installer (database host {{ wavelog_db_container_name }}),
+      then deploy again to set base_url, local_url and proxy_ips.
+  when: not wavelog_config_php.stat.exists
+
+# The installer writes each of these on one line, as $config['key'] = '...';
+# local_url isn't in its template, so it goes after base_url.
+- name: Set Wavelog's config.php settings
+  ansible.builtin.lineinfile:
+    path: "{{ wavelog_config_dir }}/config.php"
+    regexp: "^\\s*\\$config\\['{{ item.key }}'\\]\\s*="
+    line: "$config['{{ item.key }}'] = '{{ item.value }}';"
+    insertafter: "^\\s*\\$config\\['base_url'\\]\\s*="
+    firstmatch: true
+  loop:
+    - key: base_url
+      value: "{{ wavelog_base_url }}"
+    - key: local_url
+      value: "{{ wavelog_local_url }}"
+    - key: proxy_ips
+      value: "{{ wavelog_proxy_ips }}"
+  loop_control:
+    label: "{{ item.key }}"
+  when: wavelog_config_php.stat.exists

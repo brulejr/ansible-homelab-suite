@@ -1,0 +1,44 @@
+---
+- name: Validate Wavelog required variables
+  ansible.builtin.assert:
+    that:
+      - wavelog_stack_name | length > 0
+      - wavelog_container_name | length > 0
+      - wavelog_db_container_name | length > 0
+      - wavelog_app_dir | length > 0
+      - wavelog_root_dir | length > 0
+      - wavelog_image | length > 0
+      - wavelog_db_image | length > 0
+      - wavelog_docker_network | length > 0
+      - wavelog_bind_ip | length > 0
+      - wavelog_host_port | int > 0
+      - wavelog_fqdn | length > 0
+      - wavelog_fqdn is not search('/')
+      - wavelog_uid | int > 0
+      - wavelog_gid | int > 0
+      - wavelog_db_user | length > 0
+      - wavelog_db_name | length > 0
+      - wavelog_environment is mapping
+    fail_msg: "Wavelog role configuration is invalid."
+
+# Each is written into a single-quoted PHP string
+- name: Validate Wavelog config.php settings
+  ansible.builtin.assert:
+    that:
+      - wavelog_base_url is match('^https?://[^/]+/(.*/)?$')
+      - wavelog_local_url is match('^https?://[^/]+/(.*/)?$')
+      - wavelog_base_url is not search("['\\\\]")
+      - wavelog_local_url is not search("['\\\\]")
+      - wavelog_proxy_ips is not search("['\\\\]")
+    fail_msg: >-
+      wavelog_base_url and wavelog_local_url must be http(s) URLs ending in /,
+      and none of them, nor wavelog_proxy_ips, may contain a quote or a
+      backslash.
+  when: wavelog_manage_config | bool
+
+- name: Validate Wavelog secrets
+  ansible.builtin.assert:
+    that:
+      - wavelog_db_password | trim | length > 0
+    fail_msg: "Set wavelog_db_password (in the vault)."
+  no_log: true

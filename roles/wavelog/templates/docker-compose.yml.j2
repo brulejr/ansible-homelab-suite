@@ -1,0 +1,65 @@
+---
+# Adapted from the compose file in Wavelog's Docker installation guide
+# (https://docs.wavelog.org/getting-started/installation/docker/), with bind
+# mounts instead of volumes. The image runs Wavelog's cron manager itself,
+# every minute.
+services:
+  wavelog-db:
+    image: "{{ wavelog_db_image }}"
+    container_name: "{{ wavelog_db_container_name }}"
+    restart: "{{ wavelog_restart_policy }}"
+    environment:
+      TZ: "{{ wavelog_time_zone }}"
+      MARIADB_RANDOM_ROOT_PASSWORD: "yes"
+      MARIADB_DATABASE: "{{ wavelog_db_name }}"
+      MARIADB_USER: "{{ wavelog_db_user }}"
+      MARIADB_PASSWORD_FILE: /run/secrets/db_password
+    secrets:
+      - db_password
+    volumes:
+      - "{{ wavelog_db_dir }}:/var/lib/mysql"
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 30s
+    networks:
+      - default
+
+  wavelog:
+    image: "{{ wavelog_image }}"
+    container_name: "{{ wavelog_container_name }}"
+    restart: "{{ wavelog_restart_policy }}"
+    depends_on:
+      wavelog-db:
+        condition: service_healthy
+    environment:
+      CI_ENV: docker
+      TZ: "{{ wavelog_time_zone }}"
+      PHP_MEMORY_LIMIT: "{{ wavelog_php_memory_limit }}"
+      PHP_UPLOAD_MAX_FILESIZE: "{{ wavelog_php_upload_max_filesize }}"
+      PHP_POST_MAX_SIZE: "{{ wavelog_php_post_max_size }}"
+      PHP_MAX_EXECUTION_TIME: "{{ wavelog_php_max_execution_time }}"
+{% for key, value in wavelog_environment.items() %}
+      {{ key }}: {{ value | string | to_json }}
+{% endfor %}
+    ports:
+      - "{{ wavelog_bind_ip }}:{{ wavelog_host_port }}:80"
+    volumes:
+      - "{{ wavelog_config_dir }}:/var/www/html/application/config/docker"
+      - "{{ wavelog_uploads_dir }}:/var/www/html/uploads"
+      - "{{ wavelog_userdata_dir }}:/var/www/html/userdata"
+      - "{{ wavelog_backup_dir }}:/var/www/html/backup"
+      - "{{ wavelog_eqsl_dir }}:/var/www/html/images/eqsl_card_images"
+    networks:
+      - default
+      - {{ wavelog_docker_network }}
+
+networks:
+  {{ wavelog_docker_network }}:
+    external: true
+
+secrets:
+  db_password:
+    file: "{{ wavelog_secrets_dir }}/db_password"

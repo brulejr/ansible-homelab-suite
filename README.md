@@ -334,6 +334,12 @@ edge_apps:
       groups: [homelab_admins]
 ```
 
+A group's `edge_apps` are read once, from its first host, so by default every
+host in a group serves the same names. Where hosts of one group serve
+different names (say a second host whose app sets its own `fqdn` in its
+`host_vars`), set `traefik_edge_apps_per_host: true` for that group: each
+host then builds its routes from its own `edge_apps`.
+
 ## Single sign-on (Authelia + LLDAP)
 
 The `lldap` role runs the user directory, and the `authelia` role the sign-in

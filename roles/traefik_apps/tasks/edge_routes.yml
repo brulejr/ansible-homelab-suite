@@ -51,30 +51,37 @@
         else
         (groups | dict2items | map(attribute='key') | select('match', '.*_servers$') | list)
       }}
-  run_once: true
+  run_once: "{{ _traefik_edge_run_once }}"
 
 # 3) Collect edge_apps ONCE per group (not once per host).
 # Because group_vars apply to all hosts, using a representative host avoids duplication.
+# With traefik_edge_apps_per_host, each host instead uses its own edge_apps for
+# the groups it belongs to (a representative still for any other group), and
+# every step runs per host, so hosts of one group can serve different names.
 - name: Initialize aggregated edge apps list
   ansible.builtin.set_fact:
     traefik_edge_apps_all: []
-  run_once: true
+  run_once: "{{ _traefik_edge_run_once }}"
 
 - name: Collect edge apps from group_vars via representative host
   ansible.builtin.set_fact:
     traefik_edge_apps_all: >-
-      {{ traefik_edge_apps_all + (hostvars[groups[item][0]].edge_apps | default([])) }}
+      {{ traefik_edge_apps_all + (hostvars[
+           inventory_hostname
+           if (traefik_edge_apps_per_host | bool and inventory_hostname in groups[item])
+           else groups[item][0]
+         ].edge_apps | default([])) }}
   loop: "{{ _edge_route_groups }}"
   when:
     - groups[item] is defined
     - (groups[item] | length) > 0
-  run_once: true
+  run_once: "{{ _traefik_edge_run_once }}"
 
 # Optional: strip accidental nulls
 - name: Remove null entries from aggregated edge apps list
   ansible.builtin.set_fact:
     traefik_edge_apps_all: "{{ traefik_edge_apps_all | reject('equalto', None) | list }}"
-  run_once: true
+  run_once: "{{ _traefik_edge_run_once }}"
 
 # 4) Expand apps into per-(namespace,app) entries.
 # Supports "namespace" (single) and "namespaces" (multi).
@@ -99,7 +106,7 @@
         {%- endfor -%}
       {%- endfor -%}
       {{ out }}
-  run_once: true
+  run_once: "{{ _traefik_edge_run_once }}"
 
 # 5) Apply namespace filter (if configured)
 - name: Apply namespace filter (if configured)
@@ -111,13 +118,13 @@
         | list
       }}
   when: (traefik_apps_namespaces | default([]) | length) > 0
-  run_once: true
+  run_once: "{{ _traefik_edge_run_once }}"
 
 - name: Use all expanded apps when no namespace filter is configured
   ansible.builtin.set_fact:
     traefik_edge_apps_selected: "{{ traefik_edge_apps_expanded }}"
   when: (traefik_apps_namespaces | default([]) | length) == 0
-  run_once: true
+  run_once: "{{ _traefik_edge_run_once }}"
 
 # 6) Validate required fields and namespace correctness
 - name: Validate edge apps have required fields and valid namespaces
@@ -135,7 +142,7 @@
       - (item._ns | lower) is match('^[a-z0-9][a-z0-9-]*$')
     fail_msg: "Invalid edge app entry: {{ item }}"
   loop: "{{ traefik_edge_apps_selected }}"
-  run_once: true
+  run_once: "{{ _traefik_edge_run_once }}"
 
 # Fail closed: an app that asks for SSO must not be published without it
 - name: Validate SSO edge apps have a forward-auth endpoint
@@ -148,7 +155,7 @@
   loop: "{{ traefik_edge_apps_selected | selectattr('sso', 'defined') | selectattr('sso') | list }}"
   loop_control:
     label: "{{ item._ns }}:{{ item.name }}"
-  run_once: true
+  run_once: "{{ _traefik_edge_run_once }}"
 
 - name: Ensure internal-only edge apps have source ranges
   ansible.builtin.assert:
@@ -176,7 +183,7 @@
          | map('join', ':')
          | list | unique | length)
     fail_msg: "Duplicate edge app found by (namespace:name)."
-  run_once: true
+  run_once: "{{ _traefik_edge_run_once }}"
 
 # 8) Prune old per-app route files to avoid stale routes
 - name: Find existing per-app edge route files
@@ -206,7 +213,7 @@
         | reject('equalto', traefik_apps_default_namespace)
         | list
       }}
-  run_once: true
+  run_once: "{{ _traefik_edge_run_once }}"
 
 # Build the file list to delete, scoped to namespaces we are rendering/pruning.
 # Heuristic:
@@ -236,7 +243,7 @@
       {%- endfor -%}
       {{ del }}
   when: traefik_edge_routes_prune | default(true)
-  run_once: true
+  run_once: "{{ _traefik_edge_run_once }}"
 
 - name: Remove existing per-app edge route files (namespace-scoped)
   ansible.builtin.file:
@@ -261,7 +268,7 @@
         else ''
       }}
   loop: "{{ traefik_edge_apps_selected }}"
-  run_once: true
+  run_once: "{{ _traefik_edge_run_once }}"
   notify: restart traefik
 
 # Helpful debug (toggle with -e traefik_edge_routes_debug=true)
@@ -272,4 +279,4 @@
       - "Selected namespaces: {{ traefik_apps_namespaces | default([]) }}"
       - "Apps (ns:name): {{ traefik_edge_apps_selected | map(attribute='_ns') | zip(traefik_edge_apps_selected | map(attribute='name')) | map('join', ':') | list }}"
   when: traefik_edge_routes_debug | default(false)
-  run_once: true
+  run_once: "{{ _traefik_edge_run_once }}"

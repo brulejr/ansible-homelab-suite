@@ -40,6 +40,14 @@ Traefik to its own apps:
 
     traefik_edge_route_groups: [iot_servers]
 
+Each group's `edge_apps` are read from its first host, and the routes are
+worked out once per play, so every host in a group serves the same names.
+With `traefik_edge_apps_per_host: true`, each host instead builds its routes
+from its own `edge_apps` for the groups it belongs to (from the first host
+for any other group), and every step runs per host. Use it where hosts of
+one group serve different names, e.g. a second host with its own `fqdn` in
+its `host_vars`.
+
 Since ansible-core 2.19, another host's `edge_apps` are templated with that
 host's inventory variables only, never role defaults. Every variable a
 `backend_url` uses, such as an `app_port_*`, must be defined in the inventory.

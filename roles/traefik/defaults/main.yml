@@ -18,6 +18,24 @@ traefik_basic_auth_hash: "{{ vault_traefik_basic_auth_hash }}"
 # nor the container's configured environment.
 traefik_cloudflare_dns_token: "{{ vault_cloudflare_dns_token }}"
 
+# The DNS challenge's provider, by its lego code (go-acme.github.io/lego/dns),
+# e.g. cloudflare or cpanel. It also names the certificate resolver.
+traefik_acme_dns_provider: cloudflare
+# The provider's credentials, by lego variable name. Each is written to a file
+# in traefik_secrets_dir (named after the variable, in lower case) and read
+# through <NAME>_FILE, like the Cloudflare token above. E.g. for cPanel:
+#   traefik_acme_dns_credentials:
+#     CPANEL_USERNAME: "{{ vault_cpanel_username }}"
+#     CPANEL_TOKEN: "{{ vault_cpanel_token }}"
+traefik_acme_dns_credentials:
+  CF_DNS_API_TOKEN: "{{ traefik_cloudflare_dns_token }}"
+# The provider's other settings, as plain environment variables, e.g.
+#   traefik_acme_dns_env:
+#     CPANEL_BASE_URL: "https://cpanel.example.com:2083"
+traefik_acme_dns_env: {}
+# Let's Encrypt account email
+traefik_acme_email: "{{ vault_cloudflare_email }}"
+
 # Traefik's debug endpoints (/debug/pprof and friends) on the dashboard's
 # router. Turn off on a host that faces the internet.
 traefik_api_debug: true

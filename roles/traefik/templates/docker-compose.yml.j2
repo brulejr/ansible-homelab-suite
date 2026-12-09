@@ -29,10 +29,17 @@ services:
       - "{{ traefik_dynamic_dir }}:{{ traefik_dynamic_mount }}:ro"
 
     environment:
-      CF_DNS_API_TOKEN_FILE: /run/secrets/cf_dns_api_token
+{% for name in traefik_acme_dns_credentials %}
+      {{ name }}_FILE: /run/secrets/{{ name | lower }}
+{% endfor %}
+{% for name, value in traefik_acme_dns_env.items() %}
+      {{ name }}: "{{ value }}"
+{% endfor %}
 
     secrets:
-      - cf_dns_api_token
+{% for name in traefik_acme_dns_credentials %}
+      - {{ name | lower }}
+{% endfor %}
 
     labels:
       traefik.enable: "true"
@@ -50,7 +57,7 @@ services:
       traefik.http.routers.traefik-secure.rule: "Host(`{{ traefik_dashboard_host | default('traefik.' ~ domain_name) }}`)"
       traefik.http.routers.traefik-secure.middlewares: "{{ traefik_dashboard_sso_middleware or 'traefik-auth' }}"
       traefik.http.routers.traefik-secure.tls: "true"
-      traefik.http.routers.traefik-secure.tls.certresolver: "cloudflare"
+      traefik.http.routers.traefik-secure.tls.certresolver: "{{ traefik_acme_dns_provider }}"
 
 {% set tls_domains = traefik_tls_domains | default([{'main': domain_name, 'sans': ['*.' ~ domain_name]}]) %}
 {% for d in tls_domains %}
@@ -63,8 +70,10 @@ services:
       traefik.http.routers.traefik-secure.service: "api@internal"
 
 secrets:
-  cf_dns_api_token:
-    file: "{{ traefik_secrets_dir }}/cf_dns_api_token"
+{% for name in traefik_acme_dns_credentials %}
+  {{ name | lower }}:
+    file: "{{ traefik_secrets_dir }}/{{ name | lower }}"
+{% endfor %}
 
 networks:
   {{ docker_network }}:

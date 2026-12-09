@@ -38,13 +38,13 @@ providers:
     watch: true
 
 certificatesResolvers:
-  cloudflare:
+  {{ traefik_acme_dns_provider }}:
     acme:
-      email: "{{ vault_cloudflare_email }}"
+      email: "{{ traefik_acme_email }}"
       storage: "/acme.json"
       caServer: "{{ traefik_acme_servers[traefik_acme_mode] }}"
       dnsChallenge:
-        provider: "cloudflare"
+        provider: "{{ traefik_acme_dns_provider }}"
         resolvers:
           - "1.1.1.1:53"
           - "1.0.0.1:53"

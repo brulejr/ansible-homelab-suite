@@ -2,8 +2,8 @@ Traefik
 =======
 
 Deploys [Traefik](https://traefik.io/) as a Docker Compose stack: the reverse
-proxy on ports 80 and 443, with certificates from Let's Encrypt through
-Cloudflare's DNS challenge. It reads routes from Docker labels and from the
+proxy on ports 80 and 443, with certificates from Let's Encrypt through a DNS
+challenge (Cloudflare by default; any provider lego supports). It reads routes from Docker labels and from the
 files the `traefik_apps` role renders into `traefik_dynamic_dir`.
 
 Dashboard
@@ -34,6 +34,34 @@ read through `CF_DNS_API_TOKEN_FILE`, so it is in neither
 
 A host that faces the internet should have a token of its own, so a
 compromise there is undone by revoking one token rather than every host's.
+
+Other DNS providers
+-------------------
+
+`traefik_acme_dns_provider` is the provider's
+[lego code](https://go-acme.github.io/lego/dns/) (default `cloudflare`); it
+also names the certificate resolver. `traefik_acme_dns_credentials` maps the
+provider's secret variables to their values: each is written to
+`traefik_secrets_dir/<name in lower case>` (root only) and read through
+`<NAME>_FILE`, as the Cloudflare token is. `traefik_acme_dns_env` holds the
+provider's other settings as plain environment variables.
+`traefik_acme_email` is the Let's Encrypt account address (default
+`vault_cloudflare_email`).
+
+For example, cPanel (Bluehost and similar hosts):
+
+```yaml
+traefik_acme_dns_provider: cpanel
+traefik_acme_dns_credentials:
+  CPANEL_USERNAME: "{{ vault_cpanel_username }}"
+  CPANEL_TOKEN: "{{ vault_cpanel_token }}"
+traefik_acme_dns_env:
+  CPANEL_BASE_URL: "https://cpanel.example.com:2083"
+traefik_acme_email: "{{ vault_acme_email }}"
+```
+
+Changing the provider changes the resolver's name, so routers get their
+certificates afresh from Let's Encrypt.
 
 Debug endpoints
 ---------------

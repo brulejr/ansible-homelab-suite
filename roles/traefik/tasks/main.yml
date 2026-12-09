@@ -29,11 +29,18 @@
     access_time: preserve
     modification_time: preserve
 
-- name: Validate the Cloudflare DNS token
+- name: Validate the DNS challenge settings
   ansible.builtin.assert:
     that:
-      - traefik_cloudflare_dns_token | trim | length > 0
-    fail_msg: Set traefik_cloudflare_dns_token (in the vault).
+      - traefik_acme_dns_provider is match('^[a-z0-9][a-z0-9.-]*$')
+      - traefik_acme_dns_credentials | length > 0
+      - traefik_acme_dns_credentials.keys() | select('match', '^[A-Z][A-Z0-9_]*$') | list | length == traefik_acme_dns_credentials | length
+      - traefik_acme_dns_credentials.values() | map('string') | map('trim') | select | list | length == traefik_acme_dns_credentials | length
+      - traefik_acme_email | trim | length > 0
+    fail_msg: >-
+      Set traefik_acme_dns_provider, traefik_acme_email, and every one of the
+      provider's traefik_acme_dns_credentials (from the vault); for Cloudflare,
+      traefik_cloudflare_dns_token.
   no_log: true
 
 # Read by Traefik, which runs as root, from the directory only root can open
@@ -45,13 +52,16 @@
     group: root
     mode: "0700"
 
-- name: Write the Cloudflare DNS token
+- name: Write the DNS challenge credentials
   ansible.builtin.copy:
-    dest: "{{ traefik_secrets_dir }}/cf_dns_api_token"
-    content: "{{ traefik_cloudflare_dns_token | trim }}"
+    dest: "{{ traefik_secrets_dir }}/{{ item.key | lower }}"
+    content: "{{ item.value | trim }}"
     owner: root
     group: root
     mode: "0400"
+  loop: "{{ traefik_acme_dns_credentials | dict2items }}"
+  loop_control:
+    label: "{{ item.key }}"
   no_log: true
   notify: Traefik | Restart
 

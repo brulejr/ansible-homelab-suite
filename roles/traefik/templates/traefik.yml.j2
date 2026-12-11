@@ -37,6 +37,7 @@ providers:
     directory: "{{ traefik_dynamic_mount }}"
     watch: true
 
+{% if _traefik_acme | bool %}
 certificatesResolvers:
   {{ traefik_acme_dns_provider }}:
     acme:
@@ -47,4 +48,4 @@ certificatesResolvers:
         provider: "{{ traefik_acme_dns_provider }}"
         resolvers:
           - "1.1.1.1:53"
-          - "1.0.0.1:53"
+          - "1.0.0.1:53"{% endif %}

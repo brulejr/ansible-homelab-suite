@@ -36,6 +36,29 @@ traefik_acme_dns_env: {}
 # Let's Encrypt account email
 traefik_acme_email: "{{ vault_cloudflare_email }}"
 
+# Where the certificates come from:
+#   acme     Let's Encrypt, through the DNS challenge above
+#   private  your own CA. The role makes one certificate on the host for all of
+#            its names (traefik_tls_domains and the dashboard's) and Traefik
+#            serves it as its default. The host's key is made on the host and
+#            never leaves it; the certificate is signed on the controller, so
+#            the CA's key never reaches the host. Browsers that trust the CA
+#            treat the site as they would with Let's Encrypt.
+# Moving from private to acme changes only the certificate: names and routes
+# stay as they are.
+traefik_tls_source: acme
+# private: the CA's certificate and key, PEM (the key from the vault)
+traefik_private_ca_cert: ""
+traefik_private_ca_key: ""
+# private: the host certificate's lifetime, and how long before its end a run
+# renews it. Apple's clients reject a certificate valid for more than 825
+# days.
+traefik_private_cert_days: 397
+traefik_private_cert_renew_days: 30
+# private: where the certificate and key are on the host and in the container
+traefik_tls_dir: "{{ traefik_app_dir }}/tls"
+traefik_tls_mount: "/certs"
+
 # Traefik's debug endpoints (/debug/pprof and friends) on the dashboard's
 # router. Turn off on a host that faces the internet.
 traefik_api_debug: true

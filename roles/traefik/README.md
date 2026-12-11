@@ -3,7 +3,8 @@ Traefik
 
 Deploys [Traefik](https://traefik.io/) as a Docker Compose stack: the reverse
 proxy on ports 80 and 443, with certificates from Let's Encrypt through a DNS
-challenge (Cloudflare by default; any provider lego supports). It reads routes from Docker labels and from the
+challenge (Cloudflare by default; any provider lego supports), or from your
+own CA. It reads routes from Docker labels and from the
 files the `traefik_apps` role renders into `traefik_dynamic_dir`.
 
 Dashboard
@@ -62,6 +63,30 @@ traefik_acme_email: "{{ vault_acme_email }}"
 
 Changing the provider changes the resolver's name, so routers get their
 certificates afresh from Let's Encrypt.
+
+Certificates from your own CA
+-----------------------------
+
+`traefik_tls_source: private` (the default is `acme`) skips Let's Encrypt and
+serves one certificate from your own CA for all of the host's names: those
+in `traefik_tls_domains` and the dashboard's. Give the CA as
+`traefik_private_ca_cert` and `traefik_private_ca_key` (PEM, the key from the
+vault). On each run, the role:
+
+- makes the host's key on the host, in `traefik_tls_dir` (root only); it
+  never leaves the host;
+- makes a certificate request there and signs it on the controller, so the
+  CA's key never reaches the host;
+- serves the certificate as Traefik's default, through the file provider;
+- re-issues it when it is within `traefik_private_cert_renew_days` (30) of
+  its end, when the names change, or when another CA signed it. It is issued
+  for `traefik_private_cert_days` (397).
+
+The URLs and routes are the same either way, so switching to `acme` later
+changes only the certificate; the run that switches stops serving the private
+one. Browsers treat the site as fully secure only where the CA is installed
+as trusted. Signing needs `community.crypto` and Python's `cryptography` on
+the controller and the host.
 
 Debug endpoints
 ---------------

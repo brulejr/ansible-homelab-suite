@@ -1,6 +1,12 @@
 ---
 # tasks file for traefik
 
+- name: Validate traefik_tls_source
+  ansible.builtin.assert:
+    that:
+      - traefik_tls_source in ['acme', 'private']
+    fail_msg: traefik_tls_source must be acme or private, not '{{ traefik_tls_source }}'.
+
 - name: Validate traefik_acme_mode
   ansible.builtin.assert:
     that:
@@ -42,6 +48,7 @@
       provider's traefik_acme_dns_credentials (from the vault); for Cloudflare,
       traefik_cloudflare_dns_token.
   no_log: true
+  when: _traefik_acme | bool
 
 # Read by Traefik, which runs as root, from the directory only root can open
 - name: Create traefik secrets directory
@@ -64,6 +71,7 @@
     label: "{{ item.key }}"
   no_log: true
   notify: Traefik | Restart
+  when: _traefik_acme | bool
 
 - name: Create traefik data directory
   ansible.builtin.file:
@@ -88,6 +96,18 @@
     mode: "0600"
     access_time: preserve
     modification_time: preserve
+
+- name: Make the host's certificate from the private CA
+  ansible.builtin.include_tasks: private_cert.yml
+  when: not (_traefik_acme | bool)
+
+# Once Let's Encrypt issues, the private certificate no longer applies
+- name: Stop serving the private certificate
+  ansible.builtin.file:
+    path: "{{ traefik_dynamic_dir }}/default-certificate.yml"
+    state: absent
+  notify: Traefik | Compose up
+  when: _traefik_acme | bool
 
 - name: Render traefik.yml
   ansible.builtin.template:

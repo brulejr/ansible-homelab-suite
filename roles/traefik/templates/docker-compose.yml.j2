@@ -27,6 +27,10 @@ services:
       - "{{ traefik_data_dir }}/acme.json:/acme.json"
       - "{{ traefik_data_dir }}/traefik.yml:/traefik.yml:ro"
       - "{{ traefik_dynamic_dir }}:{{ traefik_dynamic_mount }}:ro"
+{% if not (_traefik_acme | bool) %}
+      - "{{ traefik_tls_dir }}:{{ traefik_tls_mount }}:ro"
+{% endif %}
+{% if _traefik_acme | bool %}
 
     environment:
 {% for name in traefik_acme_dns_credentials %}
@@ -40,12 +44,13 @@ services:
 {% for name in traefik_acme_dns_credentials %}
       - {{ name | lower }}
 {% endfor %}
+{% endif %}
 
     labels:
       traefik.enable: "true"
 
       traefik.http.routers.traefik.entrypoints: "http"
-      traefik.http.routers.traefik.rule: "Host(`{{ traefik_dashboard_host | default('traefik.' ~ domain_name) }}`)"
+      traefik.http.routers.traefik.rule: "Host(`{{ _traefik_dashboard_host }}`)"
 {% if traefik_dashboard_sso_middleware | length == 0 %}
       traefik.http.middlewares.traefik-auth.basicauth.users: "{{ traefik_basic_auth_hash }}"
 {% endif %}
@@ -54,26 +59,29 @@ services:
       traefik.http.routers.traefik.middlewares: "traefik-https-redirect"
 
       traefik.http.routers.traefik-secure.entrypoints: "https"
-      traefik.http.routers.traefik-secure.rule: "Host(`{{ traefik_dashboard_host | default('traefik.' ~ domain_name) }}`)"
+      traefik.http.routers.traefik-secure.rule: "Host(`{{ _traefik_dashboard_host }}`)"
       traefik.http.routers.traefik-secure.middlewares: "{{ traefik_dashboard_sso_middleware or 'traefik-auth' }}"
       traefik.http.routers.traefik-secure.tls: "true"
+{% if _traefik_acme | bool %}
       traefik.http.routers.traefik-secure.tls.certresolver: "{{ traefik_acme_dns_provider }}"
 
-{% set tls_domains = traefik_tls_domains | default([{'main': domain_name, 'sans': ['*.' ~ domain_name]}]) %}
-{% for d in tls_domains %}
+{% for d in _traefik_tls_domains %}
       traefik.http.routers.traefik-secure.tls.domains[{{ loop.index0 }}].main: "{{ d.main }}"
 {% if d.sans is defined and d.sans %}
       traefik.http.routers.traefik-secure.tls.domains[{{ loop.index0 }}].sans: "{{ d.sans | join(',') }}"
 {% endif %}
 {% endfor %}
+{% endif %}
 
       traefik.http.routers.traefik-secure.service: "api@internal"
+{% if _traefik_acme | bool %}
 
 secrets:
 {% for name in traefik_acme_dns_credentials %}
   {{ name | lower }}:
     file: "{{ traefik_secrets_dir }}/{{ name | lower }}"
 {% endfor %}
+{% endif %}
 
 networks:
   {{ docker_network }}:

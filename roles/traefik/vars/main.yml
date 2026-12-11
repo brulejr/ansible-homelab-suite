@@ -1,0 +1,6 @@
+---
+# The names the certificate covers, and the dashboard's host name, with their
+# defaults (the templates use these too)
+_traefik_tls_domains: "{{ traefik_tls_domains | default([{'main': domain_name, 'sans': ['*.' ~ domain_name]}]) }}"
+_traefik_dashboard_host: "{{ traefik_dashboard_host | default('traefik.' ~ domain_name) }}"
+_traefik_acme: "{{ traefik_tls_source == 'acme' }}"

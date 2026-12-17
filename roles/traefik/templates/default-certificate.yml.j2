@@ -1,0 +1,8 @@
+# Managed by Ansible (traefik role, traefik_tls_source: private). The
+# certificate Traefik serves for any name it has no other certificate for.
+tls:
+  stores:
+    default:
+      defaultCertificate:
+        certFile: "{{ traefik_tls_mount }}/default.crt"
+        keyFile: "{{ traefik_tls_mount }}/default.key"

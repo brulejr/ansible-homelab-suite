@@ -1,0 +1,4 @@
+---
+# Edge route steps run once per play, unless each host builds its own routes
+# (traefik_edge_apps_per_host)
+_traefik_edge_run_once: "{{ not (traefik_edge_apps_per_host | bool) }}"

@@ -1,0 +1,143 @@
+---
+# traefik_tls_source: private. One certificate for all of the host's names,
+# from your own CA, served as Traefik's default certificate. The key is made
+# on the host and stays there; only its certificate request goes to the
+# controller, which signs it, so the CA's key never reaches the host.
+
+- name: Validate the private CA
+  ansible.builtin.assert:
+    that:
+      - traefik_private_ca_cert is search('-----BEGIN CERTIFICATE-----')
+      - traefik_private_ca_key is search('-----BEGIN [A-Z ]*PRIVATE KEY-----')
+      - traefik_private_cert_days | int > traefik_private_cert_renew_days | int > 0
+    fail_msg: >-
+      traefik_tls_source is private: set traefik_private_ca_cert and
+      traefik_private_ca_key (PEM, the key from the vault), and
+      traefik_private_cert_days above traefik_private_cert_renew_days.
+  no_log: true
+
+- name: Work out the certificate's names
+  ansible.builtin.set_fact:
+    _traefik_cert_names: >-
+      {{ (_traefik_tls_domains | map(attribute='main') | list
+          + _traefik_tls_domains | map(attribute='sans', default=[]) | flatten
+          + [_traefik_dashboard_host]) | unique | list }}
+
+# Read by Traefik, which runs as root
+- name: Create the certificate directory
+  ansible.builtin.file:
+    path: "{{ traefik_tls_dir }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0700"
+  register: _traefik_tls_dir
+
+# A dry run on a new host has no directory for it yet
+- name: Make the host's private key
+  community.crypto.openssl_privatekey:
+    path: "{{ traefik_tls_dir }}/default.key"
+    # RSA: community.crypto 2.x can't make EC keys with cryptography 46
+    type: RSA
+    size: 2048
+    owner: root
+    group: root
+    mode: "0400"
+  register: _traefik_key
+  notify: Traefik | Restart
+  when: not (ansible_check_mode and _traefik_tls_dir is changed)
+
+- name: Look for the key
+  ansible.builtin.stat:
+    path: "{{ traefik_tls_dir }}/default.key"
+  register: _traefik_key_file
+
+# A dry run on a new host has no key yet, so there is nothing to sign
+- name: Make and sign the certificate
+  when: _traefik_key_file.stat.exists
+  block:
+    - name: Make the certificate request
+      community.crypto.openssl_csr_pipe:
+        privatekey_path: "{{ traefik_tls_dir }}/default.key"
+        common_name: "{{ _traefik_cert_names[0] }}"
+        subject_alt_name: "{{ _traefik_cert_names | map('regex_replace', '^', 'DNS:') | list }}"
+        basic_constraints: ["CA:FALSE"]
+        basic_constraints_critical: true
+        key_usage: [digitalSignature, keyEncipherment]
+        key_usage_critical: true
+        extended_key_usage: [serverAuth]
+      check_mode: false
+      # Only computed, never written
+      changed_when: false
+      register: _traefik_csr
+
+    - name: Look for the current certificate
+      ansible.builtin.stat:
+        path: "{{ traefik_tls_dir }}/default.crt"
+      register: _traefik_cert_file
+
+    - name: Read the current certificate
+      community.crypto.x509_certificate_info:
+        path: "{{ traefik_tls_dir }}/default.crt"
+        valid_at:
+          renew: "+{{ traefik_private_cert_renew_days }}d"
+      register: _traefik_cert_info
+      when: _traefik_cert_file.stat.exists
+
+    - name: Read the CA's certificate
+      community.crypto.x509_certificate_info:
+        content: "{{ traefik_private_ca_cert }}"
+      delegate_to: localhost
+      become: false
+      register: _traefik_ca_info
+
+    - name: Read the key's public half
+      community.crypto.openssl_privatekey_info:
+        path: "{{ traefik_tls_dir }}/default.key"
+      register: _traefik_key_info
+
+    # Renew when there is none, it runs out within renew_days, its names
+    # changed, another CA signed it, or it isn't for this key
+    - name: Decide whether to sign a new certificate
+      ansible.builtin.set_fact:
+        _traefik_cert_renew: >-
+          {{ not _traefik_cert_file.stat.exists
+             or not _traefik_cert_info.valid_at.renew
+             or (_traefik_cert_info.subject_alt_name | default([]) | sort)
+                != (_traefik_cert_names | map('regex_replace', '^', 'DNS:') | sort)
+             or _traefik_cert_info.issuer != _traefik_ca_info.subject
+             or _traefik_cert_info.public_key != _traefik_key_info.public_key }}
+
+    - name: Sign the certificate on the controller
+      community.crypto.x509_certificate_pipe:
+        provider: ownca
+        csr_content: "{{ _traefik_csr.csr }}"
+        ownca_content: "{{ traefik_private_ca_cert }}"
+        ownca_privatekey_content: "{{ traefik_private_ca_key }}"
+        ownca_not_before: "-1d"
+        ownca_not_after: "+{{ traefik_private_cert_days }}d"
+      delegate_to: localhost
+      become: false
+      check_mode: false
+      no_log: true
+      register: _traefik_signed
+      when: _traefik_cert_renew | bool
+
+    - name: Write the certificate
+      ansible.builtin.copy:
+        dest: "{{ traefik_tls_dir }}/default.crt"
+        content: "{{ _traefik_signed.certificate }}"
+        owner: root
+        group: root
+        mode: "0444"
+      notify: Traefik | Restart
+      when: _traefik_cert_renew | bool
+
+- name: Serve it as Traefik's default certificate
+  ansible.builtin.template:
+    src: default-certificate.yml.j2
+    dest: "{{ traefik_dynamic_dir }}/default-certificate.yml"
+    mode: "0644"
+    owner: "{{ username }}"
+    group: "{{ groupname }}"
+  notify: Traefik | Compose up

@@ -45,10 +45,11 @@
     headers:
       Authorization: "Bearer {{ homeassistant_api_token }}"
     body_format: json
-    # One expression, so the port stays an integer, which the form insists on
+    # One expression, so the port stays an integer, which the form insists on.
+    # No name: since Home Assistant 2026.12 the form refuses one, and names a
+    # new entry after the camera's manufacturer and model.
     body: >-
-      {{ {'name': homeassistant_onvif_camera.name,
-          'host': homeassistant_onvif_camera.host,
+      {{ {'host': homeassistant_onvif_camera.host,
           'port': homeassistant_onvif_camera.port | default(80) | int,
           'username': homeassistant_onvif_camera.username | default(''),
           'password': homeassistant_onvif_camera.password | default('')} }}

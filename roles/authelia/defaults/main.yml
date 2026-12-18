@@ -110,6 +110,9 @@ authelia_access_control_extra_rules: []
 #     scopes: [openid, email, profile]                 # this is the default
 #     id_token_claims: [email, email_verified, name]   # optional, see below
 #     token_endpoint_auth_method: client_secret_basic  # this is the default
+#     consent_duration: 1y           # optional; see below
+#     consent_mode: auto             # optional; auto | explicit | implicit |
+#                                    # pre-configured
 #
 # The client must use PKCE (S256). Its secret is written to a file under
 # authelia_secrets_dir, so it appears in no configuration file; the app gets
@@ -119,6 +122,10 @@ authelia_access_control_extra_rules: []
 # the rest come from the userinfo endpoint. Clients that read the user's
 # email or name from the ID token instead list those claims in
 # id_token_claims.
+#
+# Without consent_duration, Authelia asks for consent at every sign-in to the
+# app and remembers nothing. With it, the consent page offers to remember the
+# answer for that long. consent_mode: implicit skips the page altogether.
 # ---------------------------------------------------------------------------
 authelia_oidc_clients: []
 authelia_oidc_hmac_secret: ""

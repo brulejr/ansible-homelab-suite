@@ -106,6 +106,12 @@ Apps that sign people in through OIDC get a client in
 - **ID token claims.** Since 4.39, the ID token carries only the claims that
   identify the sign-in. An app that reads the email or name from it, rather
   than from the userinfo endpoint, needs them in `id_token_claims`.
+- **Consent.** Authelia shows an accept/decline page when it signs someone
+  in to an app. Without `consent_duration` it asks every time and remembers
+  nothing, so each new app session asks again. With it (such as `1y`), the
+  page has a "remember" box that keeps the answer that long.
+  `consent_mode: implicit` never asks, which suits only apps you trust as
+  much as Authelia itself.
 - **Discovery** is at `https://<authelia_fqdn>/.well-known/openid-configuration`.
   The app's server fetches it, so it must resolve and reach `authelia_fqdn`.
 

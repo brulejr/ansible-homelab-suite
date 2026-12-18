@@ -65,11 +65,17 @@
       - (item.policy | default(authelia_default_app_policy)) in ['one_factor', 'two_factor']
       - item.groups | default([]) is not string
       - item.id_token_claims | default([]) is not string
+      - item.consent_mode | default('auto') in ['auto', 'explicit', 'implicit', 'pre-configured']
+      - item.consent_duration | default('1h') | string is match('^([0-9]+ ?(y|M|w|d|h|m|s)\\s*)+$')
+      - not (item.consent_mode | default('auto') == 'pre-configured' and item.consent_duration is not defined)
     fail_msg: >-
       OIDC client '{{ item.id | default('?') }}' is invalid: its id must be
       lowercase letters, digits, "-" or "_"; its secret at least 32
       characters; its redirect_uris a list of https URLs; its policy
-      one_factor or two_factor; and its groups and id_token_claims lists.
+      one_factor or two_factor; its groups and id_token_claims lists; its
+      consent_mode auto, explicit, implicit or pre-configured (which needs
+      consent_duration); and its consent_duration a duration such as 1y
+      or 30d.
   loop: "{{ authelia_oidc_clients }}"
   loop_control:
     label: "{{ item.id | default('?') }}"

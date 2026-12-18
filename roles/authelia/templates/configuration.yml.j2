@@ -71,6 +71,12 @@ identity_providers:
 {% if client in claimed %}
         claims_policy: {{ client.id | to_json }}
 {% endif %}
+{% if client.consent_mode is defined %}
+        consent_mode: {{ client.consent_mode | to_json }}
+{% endif %}
+{% if client.consent_duration is defined %}
+        pre_configured_consent_duration: {{ client.consent_duration | to_json }}
+{% endif %}
         require_pkce: true
         pkce_challenge_method: S256
         redirect_uris: {{ client.redirect_uris | to_json }}
